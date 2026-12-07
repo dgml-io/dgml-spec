@@ -22,7 +22,7 @@ h1 + p + table th, h1 ~ table:first-of-type th {color:#888;font-weight:600;}
 </head>
 <body>
 <h1 id="dgml-the-domain-native-document-format-for-agents">DGML: the Domain Native Document Format for Agents</h1>
-<p><strong>Version:</strong> 0.71<br />
+<p><strong>Version:</strong> 0.72<br />
 <strong>Specification prepared by:</strong></p>
 <table>
 <thead>
@@ -184,6 +184,10 @@ h1 + p + table th, h1 ~ table:first-of-type th {color:#888;font-weight:600;}
 <td><code>dg:method</code></td>
 <td>How a value the page doesn't print was produced: <code>calculated</code>, <code>inferred</code>, or <code>defaulted</code>. See §13.</td>
 </tr>
+<tr>
+<td><code>dg:calculation</code></td>
+<td>For a <code>calculated</code> value: the calculation, as an XPath 3.1 expression over the <code>dg:inputs</code> values. See §13.</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Four-layer architecture.</strong></p>
@@ -215,7 +219,7 @@ h1 + p + table th, h1 ~ table:first-of-type th {color:#888;font-weight:600;}
 </table>
 <p><strong>Docsets.</strong> A docset is a named collection of same-type documents sharing one schema. Namespace: <code>http://www.dgml.io/{org}/{docset-name}#</code>. Schema defined in RELAX NG Compact Syntax (<code>schema.rnc</code>). Tag names mean the same thing in every document in the docset.</p>
 <p><strong>Packaging (DGMLX).</strong> <code>.dgmlx</code> is a ZIP (OPC convention) containing: source document, <code>dgml.xml</code>, <code>page_images/page_N.png</code>, <code>schema.rnc</code>, <code>META-INF/dgml-attestation.xml</code>, <code>[Content_Types].xml</code>, <code>_rels/.rels</code>.</p>
-<p><strong>LLM workflow (summary).</strong> (1) Classify into existing docset or create a new one. (2) Read a document sample; identify key concepts. (3) Write <code>schema.rnc</code>. (4) Tag documents, applying <code>dg:origin</code>, <code>xsi:type</code>/<code>dg:value</code>, <code>dg:itemprop</code>/<code>dg:href</code>, and — for values the page doesn't print in full — <code>dg:inputs</code>/<code>dg:method</code>.</p>
+<p><strong>LLM workflow (summary).</strong> (1) Classify into existing docset or create a new one. (2) Read a document sample; identify key concepts. (3) Write <code>schema.rnc</code>. (4) Tag documents, applying <code>dg:origin</code>, <code>xsi:type</code>/<code>dg:value</code>, <code>dg:itemprop</code>/<code>dg:href</code>, and — for values the page doesn't print in full — <code>dg:inputs</code>/<code>dg:method</code>, with <code>dg:calculation</code> on calculated values.</p>
 <hr />
 <h1 id="part-i-dgml">Part I — DGML</h1>
 <h2 id="2-what-dgml-is">2. What DGML Is</h2>
@@ -731,6 +735,11 @@ dg:href=&quot;#id1; #id2&quot;       ← semicolon-separated list of targets
 <td>Elements with <code>dg:value</code> and no <code>dg:origin</code></td>
 <td><code>calculated</code>, <code>inferred</code>, or <code>defaulted</code> (Section 13)</td>
 </tr>
+<tr>
+<td><code>dg:calculation</code></td>
+<td>Elements with <code>dg:method="calculated"</code></td>
+<td>The calculation, as an XPath 3.1 expression over the <code>dg:inputs</code> values (Section 13)</td>
+</tr>
 </tbody>
 </table>
 <p>Examples:</p>
@@ -1021,7 +1030,7 @@ return current == root_hash
 <li>Assign <code>dg:origin</code> to every element where the source location is known.</li>
 <li>Assign <code>xsi:type</code> and <code>dg:value</code> to every element whose content can be normalized.</li>
 <li>Use <code>dg:itemprop</code> / <code>dg:href</code> to express relationships between elements.</li>
-<li>For a value the page doesn't print in full, record what it used in <code>dg:inputs</code> and, when the page doesn't print it at all, how it was produced in <code>dg:method</code> (§13).</li>
+<li>For a value the page doesn't print in full, record what it used in <code>dg:inputs</code> and, when the page doesn't print it at all, how it was produced in <code>dg:method</code> (§13). For a calculated value, write the calculation in <code>dg:calculation</code>.</li>
 <li>Use <code>dg:chunk</code> wherever a structural boundary is real but no schema tag applies.</li>
 </ul>
 <h2 id="12-schema-schemarnc">12. Schema — <code>schema.rnc</code></h2>
@@ -1054,7 +1063,7 @@ AnyTag = ContractLevelTag | ClauseItemTag | InlineTag
 </tr>
 <tr>
 <td><code>## Prompt: …</code></td>
-<td>For values read off the page: guides the LLM where to find the value. For values the page doesn't print in full — printed in part, calculated, inferred, or defaulted — describes the derivation rule. See §13.</td>
+<td>For values read off the page: guides the LLM where to find the value. For values the page doesn't print in full — printed in part, calculated, inferred, or defaulted — describes the derivation rule. A calculated value may also carry its calculation for that document as <code>dg:calculation</code>. See §13.</td>
 </tr>
 </tbody>
 </table>
@@ -1253,12 +1262,12 @@ InvoiceTotal =
 <ul>
 <li>Always a <strong>direct child</strong> of the root <code>dg:chunk</code> — never nested inside the document tree.</li>
 <li>Never carries its own <code>xmlns:docset</code> declaration — inherits from the root <code>dg:chunk</code>.</li>
-<li>Content is 100% standard DGML: <code>docset:</code> elements, <code>xsi:type</code>/<code>dg:value</code>, <code>dg:origin</code>, <code>dg:inputs</code>/<code>dg:method</code>, <code>dg:itemprop</code>/<code>dg:href</code>.</li>
+<li>Content is 100% standard DGML: <code>docset:</code> elements, <code>xsi:type</code>/<code>dg:value</code>, <code>dg:origin</code>, <code>dg:inputs</code>/<code>dg:method</code>/<code>dg:calculation</code>, <code>dg:itemprop</code>/<code>dg:href</code>.</li>
 <li>Nesting inside <code>dg:extraction</code> follows the user's schema, not the document's physical structure.</li>
 <li>Anonymous <code>dg:chunk</code> elements may appear next to the fields that use them, carrying printed text a value used that no schema field extracts (see Value Provenance below).</li>
 </ul>
-<h3 id="value-provenance-dgorigin-dginputs-dgmethod">Value Provenance — <code>dg:origin</code>, <code>dg:inputs</code>, <code>dg:method</code></h3>
-<p>Every extracted value says where it came from, with up to three attributes, each answering one question:</p>
+<h3 id="value-provenance-dgorigin-dginputs-dgmethod-dgcalculation">Value Provenance — <code>dg:origin</code>, <code>dg:inputs</code>, <code>dg:method</code>, <code>dg:calculation</code></h3>
+<p>Every extracted value says where it came from, with up to four attributes, each answering one question:</p>
 <table>
 <thead>
 <tr>
@@ -1279,6 +1288,10 @@ InvoiceTotal =
 <td><code>dg:method</code></td>
 <td>How was a value the page doesn't print produced? <code>calculated</code>, <code>inferred</code>, or <code>defaulted</code>.</td>
 </tr>
+<tr>
+<td><code>dg:calculation</code></td>
+<td>For a calculated value: what exactly was calculated? An XPath 3.1 expression.</td>
+</tr>
 </tbody>
 </table>
 <p>Rules:</p>
@@ -1286,15 +1299,28 @@ InvoiceTotal =
 <li><strong><code>dg:origin</code></strong> holds the boxes of the element's own printed text, nothing else.</li>
 <li><strong><code>dg:inputs</code></strong> lists the elements that fed <code>dg:value</code>, as <code>#id</code> or <code>fileid#id</code> joined with <code>"; "</code> (§8). It appears only on elements with a <code>dg:value</code>. Every target must exist; no self-references or cycles.</li>
 <li><strong><code>dg:method</code></strong> (optional) says how a value the page doesn't print was produced. It is allowed only on elements with a <code>dg:value</code> and no <code>dg:origin</code>. <code>calculated</code> and <code>inferred</code> require <code>dg:inputs</code>; <code>defaulted</code> forbids it:<ul>
-<li><code>calculated</code> — a deterministic calculation over <code>dg:inputs</code>, which a verifier can redo.</li>
+<li><code>calculated</code> — a deterministic calculation over <code>dg:inputs</code>, which a verifier can redo. <code>dg:calculation</code> (rule 8) can state the calculation.</li>
 <li><code>inferred</code> — a classification or judgment from <code>dg:inputs</code>; the inputs can be checked, the reasoning can't.</li>
 <li><code>defaulted</code> — a producer default, such as a value the field's <code>## Prompt:</code> names for when the document says nothing (a sum over no line items is 0 by default).</li>
 </ul>
 </li>
 <li><strong>When <code>dg:method</code> is absent</strong>, readers treat a value with <code>dg:inputs</code> as <code>inferred</code> — the safe reading — and a value without it as unsupported.</li>
-<li><strong>The derivation rule lives in the schema</strong>, in the field's <code>## Prompt:</code> annotation (§12). For example: "Printed as month/day only. Take the year from CommencementDate, using the next year when the month is earlier than the commencement month."</li>
+<li><strong>The derivation rule lives in the schema</strong>, in the field's <code>## Prompt:</code> annotation (§12). For example: "Printed as month/day only. Take the year from CommencementDate, using the next year when the month is earlier than the commencement month." The schema states the rule for the field; a calculated value can also state the calculation used in this document as <code>dg:calculation</code> (rule 8). When both are present, <code>dg:calculation</code> is the calculation the producer used.</li>
 <li><strong><code>dg:itemprop</code>/<code>dg:href</code> are semantic links only</strong> (§8). They never carry provenance, so an element can have both a link and <code>dg:inputs</code>.</li>
-<li><strong>A producer emits every element it uses as an input.</strong> When an input is already an element in the file, as in full-tree output, the producer references it, adding an <code>xml:id</code> if it has none. When it isn't, as in extraction-only output, the producer emits it as an anonymous <code>dg:chunk</code> with an <code>xml:id</code>, its <code>dg:origin</code>, and its printed text, next to the field that uses it.</li>
+<li><strong>A producer emits every element it uses as an input.</strong> When an input is already an element in the file, as in full-tree output, the producer references it, adding an <code>xml:id</code> if it has none. When it isn't, as in extraction-only output, the producer emits it as an anonymous <code>dg:chunk</code> with an <code>xml:id</code>, its <code>dg:origin</code>, and its printed text, next to the field that uses it. A chunk that <code>dg:calculation</code> reads also carries <code>xsi:type</code> and <code>dg:value</code> whenever its text is not already the canonical value (rule 8).</li>
+<li><strong><code>dg:calculation</code></strong> holds the XPath 3.1 expression the producer evaluated to obtain the element's <code>dg:value</code> (<a href="https://www.w3.org/TR/xpath-31/">XPath 3.1</a>, <a href="https://www.w3.org/TR/xpath-functions-31/">XPath and XQuery Functions and Operators 3.1</a>, <a href="https://www.w3.org/TR/xpath-datamodel-31/">XDM 3.1</a>). It requires <code>dg:method="calculated"</code> on the same element, and <code>dg:method</code> stays. It is recommended on every calculated value, not required: without it, a calculated value is described only by its <code>## Prompt:</code> rule, as in 0.71. The expression is the attribute's value after XML attribute-value normalization: <code>&lt;</code> and <code>&amp;</code> are written <code>&amp;lt;</code> and <code>&amp;amp;</code> (or the operators <code>lt</code>, <code>le</code> are used), and string literals use the quotation mark that does not delimit the attribute.<ul>
+<li><strong>Meaning.</strong> Evaluated with the context and inputs below, the expression returns the element's <code>dg:value</code>: one atomic item, of the type the element's <code>xsi:type</code> names. Rule 8 defines what the producer states; checking the statement is left to verifiers.</li>
+<li><strong>Static context.</strong> Statically known namespaces: <code>xs</code>, <code>fn</code>, <code>math</code>, <code>map</code> and <code>array</code>, bound to their standard namespace URIs. Default function namespace: <code>fn</code>. In-scope variables: <code>$in</code> and the input variables defined below. Statically known function signatures: the functions of F&amp;O 3.1, except those that read outside the expression: <code>fn:doc</code>, <code>fn:doc-available</code>, <code>fn:collection</code>, <code>fn:uri-collection</code>, <code>fn:unparsed-text</code>, <code>fn:unparsed-text-lines</code>, <code>fn:unparsed-text-available</code>, <code>fn:json-doc</code>, <code>fn:environment-variable</code>, <code>fn:available-environment-variables</code>, <code>fn:current-dateTime</code>, <code>fn:current-date</code>, <code>fn:current-time</code>, <code>fn:random-number-generator</code>, <code>fn:function-lookup</code>, <code>fn:load-xquery-module</code> and <code>fn:transform</code>.</li>
+<li><strong>Dynamic context.</strong> The context item is absent, so an expression that needs one raises <code>err:XPDY0002</code>. Implicit timezone: <code>PT0S</code>. Default collation: the Unicode codepoint collation. With this context, the expression means the same on every conforming processor.</li>
+<li><strong>Inputs.</strong> Each reference in <code>dg:inputs</code> contributes exactly one atomic item, the input's typed value: its <code>dg:value</code> if present, else its string value (XDM); cast to the XSD built-in atomic type its <code>xsi:type</code> names (§6), else typed <code>xs:untypedAtomic</code>. A failed cast is a dynamic error. <code>$in</code> is the sequence of these items in <code>dg:inputs</code> order, so <code>$in[n]</code> is the n-th reference.</li>
+<li><strong>Input variables.</strong> A reference to an element in the same file is also bound to the variable named by that element's <code>xml:id</code>, in no namespace; an <code>xml:id</code> is an NCName, so it is a valid variable name. An input whose <code>xml:id</code> is <code>in</code> is reached through <code>$in</code> only. A reference to another file (<code>fileid#id</code>) is reached through <code>$in</code> only; no extension function names it. Inputs are atomic, so a path step applied to one raises <code>err:XPTY0019</code>.</li>
+<li><strong>Types.</strong> <code>xsi:type</code> names a type as §6 writes it (<code>date</code>), read as the XSD built-in type of that name (<code>xs:date</code>); a name whose prefix is bound to the XML Schema namespace (<code>xs:date</code>) names the same type. A calculated element whose value is not a string carries <code>xsi:type</code>, and so does every numeric or date input: without it a value is <code>xs:untypedAtomic</code>, which becomes <code>xs:double</code> in arithmetic.</li>
+<li><strong>Rounding and precision.</strong> Rounding the producer applied is part of the expression: <code>round($line-quantity * $line-unit-price, 2)</code> rounds a half toward positive infinity, <code>round-half-to-even(…, 2)</code> to the even neighbour. The precision of <code>xs:decimal</code> division and of <code>xs:double</code> results depends on the processor, so the expression rounds or casts such a result to the precision written in <code>dg:value</code>.</li>
+<li><strong>References match <code>dg:inputs</code>.</strong> The expression references only <code>$in</code> and input variables; any other variable is a static error (<code>err:XPST0008</code>). When it does not reference <code>$in</code>, each input's variable appears in it. The inputs it uses are thus exactly those <code>dg:inputs</code> lists.</li>
+<li><strong>Conformance.</strong> An expression with a static error (a syntax error, an unbound variable, a function outside the list above) makes the element non-conforming. These rules are checked without evaluating the expression.</li>
+<li><strong>Names with hyphens.</strong> <code>-</code> is a name character: <code>$agreement-end-date - $agreement-start-date</code> subtracts, while <code>$agreement-end-date-$agreement-start-date</code> is a syntax error (<code>err:XPST0003</code>).</li>
+</ul>
+</li>
 </ol>
 <p>A producer should not write a value it read off the page but could not locate: without <code>dg:origin</code> it would read as unsupported, or — with <code>dg:inputs</code> — as an inferred judgment. Boxed values never need <code>dg:method</code>: the boxes and <code>dg:inputs</code> already say how they were read.</p>
 <p><strong>Reading an element.</strong> Two attributes give four cases; <code>dg:method</code> refines only the bottom row, where the page prints nothing.</p>
@@ -1334,16 +1360,20 @@ InvoiceTotal =
     dg:origin=&quot;2 1510 880 1528 915; 2 1510 1240 1528 1275&quot;
     dg:inputs=&quot;#premises-address&quot;&gt;$&lt;/docset:Currency&gt;
 </code></pre>
-<p><strong>Inputs that aren't schema fields (rule 7).</strong> A schema that extracts only <code>EndDate</code> meets a contract that prints a start date and a term, but no end date. <code>EndDate</code> is calculated, and its inputs become anonymous chunks — so the schema stays clean, and the field reads the same across documents: boxed where a contract prints it, calculated from chunks where it doesn't.</p>
-<pre><code class="language-xml">&lt;dg:chunk xml:id=&quot;start&quot; dg:origin=&quot;1 300 410 620 450&quot;&gt;January 15, 2026&lt;/dg:chunk&gt;
-&lt;dg:chunk xml:id=&quot;term&quot; dg:origin=&quot;1 300 520 980 560&quot;&gt;a term of twenty-four (24) months&lt;/dg:chunk&gt;
+<p><strong>Inputs that aren't schema fields (rule 7).</strong> A schema that extracts only <code>AgreementEndDate</code> meets a contract that prints a start date and a term, but no end date. <code>AgreementEndDate</code> is calculated, and its inputs become anonymous chunks — so the schema stays clean, and the field reads the same across documents: boxed where a contract prints it, calculated from chunks where it doesn't.</p>
+<pre><code class="language-xml">&lt;dg:chunk xml:id=&quot;agreement-start-date&quot; xsi:type=&quot;date&quot; dg:value=&quot;2026-01-15&quot;
+    dg:origin=&quot;1 300 410 620 450&quot;&gt;January 15, 2026&lt;/dg:chunk&gt;
+&lt;dg:chunk xml:id=&quot;agreement-term-months&quot; xsi:type=&quot;integer&quot; dg:value=&quot;24&quot;
+    dg:origin=&quot;1 300 520 980 560&quot;&gt;a term of twenty-four (24) months&lt;/dg:chunk&gt;
 
-&lt;docset:EndDate xsi:type=&quot;date&quot; dg:value=&quot;2028-01-14&quot;
-    dg:inputs=&quot;#start; #term&quot; dg:method=&quot;calculated&quot;&gt;2028-01-14&lt;/docset:EndDate&gt;
+&lt;docset:AgreementEndDate xsi:type=&quot;date&quot; dg:value=&quot;2028-01-14&quot;
+    dg:inputs=&quot;#agreement-start-date; #agreement-term-months&quot; dg:method=&quot;calculated&quot;
+    dg:calculation=&quot;$agreement-start-date + $agreement-term-months * xs:yearMonthDuration('P1M') - xs:dayTimeDuration('P1D')&quot;&gt;2028-01-14&lt;/docset:AgreementEndDate&gt;
 </code></pre>
+<p>The chunks carry <code>xsi:type</code> and <code>dg:value</code> because <code>dg:calculation</code> reads their typed values, not their text (rule 8). With <code>$agreement-start-date</code> bound to <code>xs:date('2026-01-15')</code> and <code>$agreement-term-months</code> to <code>xs:integer(24)</code>, the expression returns <code>xs:date('2028-01-14')</code>, the element's <code>dg:value</code>.</p>
 <p>Chunks are needed only in extraction-only output; with the full document tree, the inputs already exist there.</p>
 <p><strong>Born-digital documents.</strong> A value in a document generated from system state, with no page images, omits <code>dg:origin</code>; <code>dg:inputs</code> and <code>dg:method</code> work unchanged. The one difference from a paged document is the bottom-left case: with page images, a value with no boxes and no inputs is unsupported; without them, it is source data. A reader therefore needs to know, per file, whether page images exist — in a DGMLX package, the package says so. Verification relies on the attestation hash instead of cropping, plus recomputing <code>calculated</code> values.</p>
-<p><strong>Verifying an element.</strong> A verifier crops the boxes and compares the crop with the element's text (§20), then follows <code>dg:inputs</code> and reapplies the schema's <code>## Prompt:</code> rule. It recomputes <code>calculated</code> values, checks only that the inputs of <code>inferred</code> values exist, and flags <code>defaulted</code> and unsupported values.</p>
+<p><strong>Verifying an element.</strong> A verifier crops the boxes and compares the crop with the element's text (§20), then follows <code>dg:inputs</code>. It recomputes <code>calculated</code> values (from <code>dg:calculation</code> when present, from the schema's <code>## Prompt:</code> rule otherwise), checks only that the inputs of <code>inferred</code> values exist, and flags <code>defaulted</code> and unsupported values.</p>
 <h3 id="full-example-mode-3-extraction-only">Full Example — Mode 3 (Extraction Only)</h3>
 <pre><code class="language-xml">&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;
 &lt;dg:chunk xmlns:dg=&quot;http://dgml.io/ns/dg#&quot;
@@ -1388,13 +1418,14 @@ InvoiceTotal =
       &lt;docset:InvoiceTotal
           xsi:type=&quot;decimal&quot; dg:value=&quot;349.85&quot;
           dg:inputs=&quot;#ln1-qty; #ln1-price; #ln2-qty; #ln2-price&quot;
-          dg:method=&quot;calculated&quot;&gt;$349.85&lt;/docset:InvoiceTotal&gt;
+          dg:method=&quot;calculated&quot;
+          dg:calculation=&quot;$ln1-qty * $ln1-price + $ln2-qty * $ln2-price&quot;&gt;$349.85&lt;/docset:InvoiceTotal&gt;
     &lt;/docset:Invoice&gt;
   &lt;/dg:extraction&gt;
 
 &lt;/dg:chunk&gt;
 </code></pre>
-<p><code>InvoiceTotal</code> has no <code>dg:origin</code> — this invoice doesn't print a total — and carries <code>dg:method="calculated"</code> because its value is calculated: <code>(3 × $49.95) + (1 × $200.00) = $349.85</code>. <code>dg:inputs</code> lists all four elements it used, and the derivation rule is the field's <code>## Prompt:</code> in the schema (§12), so a verifier can redo the calculation.</p>
+<p><code>InvoiceTotal</code> has no <code>dg:origin</code> — this invoice doesn't print a total — and carries <code>dg:method="calculated"</code> because its value is calculated: <code>(3 × $49.95) + (1 × $200.00) = $349.85</code>. <code>dg:inputs</code> lists all four elements it used, and the derivation rule is the field's <code>## Prompt:</code> in the schema (§12). <code>dg:calculation</code> is that rule applied to this invoice: evaluated on the four inputs, it returns 349.85.</p>
 <p><strong>Equivalent JSON-LD:</strong></p>
 <pre><code class="language-json">{
   &quot;@context&quot;: {
@@ -1435,6 +1466,7 @@ InvoiceTotal =
       &quot;@type&quot;: &quot;xsd:decimal&quot;,
       &quot;@value&quot;: &quot;349.85&quot;,
       &quot;dg:method&quot;: &quot;calculated&quot;,
+      &quot;dg:calculation&quot;: &quot;$ln1-qty * $ln1-price + $ln2-qty * $ln2-price&quot;,
       &quot;dg:inputs&quot;: [
         { &quot;@id&quot;: &quot;#ln1-qty&quot; }, { &quot;@id&quot;: &quot;#ln1-price&quot; },
         { &quot;@id&quot;: &quot;#ln2-qty&quot; }, { &quot;@id&quot;: &quot;#ln2-price&quot; }
@@ -1718,7 +1750,7 @@ Provenance chain ─────────────────────
 <li><code>"nodeType": "xast:element"</code> — always present, fixed string; distinguishes element nodes from text nodes for JSON-LD processors.</li>
 <li><code>"@type": "&lt;curie&gt;"</code> — the element tag as a CURIE (e.g. <code>"docset:LiabilityCap"</code>, <code>"dg:chunk"</code>)</li>
 <li><code>"@id": "..."</code> — only present if the element has an <code>id</code> or <code>xml:id</code> attribute. Plain local ids (no colon, slash, or leading <code>#</code>) are prefixed with <code>#</code>; URNs and full URIs are left unchanged.</li>
-<li><code>"attributes": { ... }</code> — all XML attributes except <code>id</code>/<code>xml:id</code>, <code>dg:itemprop</code>, <code>dg:href</code>, and <code>dg:inputs</code>, keyed by their CURIE name, values as strings. <code>dg:origin</code>, <code>dg:method</code>, <code>dg:structure</code>, and <code>dg:style</code> are included here as regular attributes. Omit key entirely if no attributes remain.</li>
+<li><code>"attributes": { ... }</code> — all XML attributes except <code>id</code>/<code>xml:id</code>, <code>dg:itemprop</code>, <code>dg:href</code>, and <code>dg:inputs</code>, keyed by their CURIE name, values as strings. <code>dg:origin</code>, <code>dg:method</code>, <code>dg:calculation</code>, <code>dg:structure</code>, and <code>dg:style</code> are included here as regular attributes. Omit key entirely if no attributes remain.</li>
 <li><code>"children": [ ... ]</code> — ordered array of child nodes (element nodes and text nodes), always present, always in document order, may be empty.</li>
 <li>Named link property — if the element itself carries <code>dg:itemprop</code> and <code>dg:href</code>, those become a named property on this node: <code>{ "&lt;dg:itemprop_value&gt;": {"@id": "&lt;dg:href_value&gt;"} }</code>. <code>dg:itemprop</code> and <code>dg:href</code> are never included in <code>"attributes"</code>. The element still appears in <code>children</code> normally — nothing is consumed or hidden.</li>
 <li>Inputs property — if the element carries <code>dg:inputs</code>, it becomes <code>"dg:inputs": [ {"@id": "&lt;ref&gt;"}, ... ]</code>, one object per reference in order (§13). <code>dg:inputs</code> is never included in <code>"attributes"</code>.</li>
@@ -2085,6 +2117,31 @@ page_images/page_2.png
 <li>JSON-LD exports <code>dg:inputs</code> as an array of <code>{"@id"}</code> objects; <code>dg:method</code> stays a plain attribute (Appendix A.2).</li>
 </ol>
 <p>Rewriting an element changes its hash and the file's Merkle root, so anchored files (§10) must be re-anchored, or left in the 0.7 form.</p>
+<hr />
+<h2 id="appendix-d-changes-in-072">Appendix D — Changes in 0.72</h2>
+<p>0.72 adds one optional attribute, <code>dg:calculation</code>: an XPath 3.1 expression that computes a calculated value's <code>dg:value</code> from its <code>dg:inputs</code> (§9, §13 rule 8). It is <strong>backward compatible</strong>: every 0.71 file is a 0.72 file, and a reader that ignores <code>dg:calculation</code> reads every element as before.</p>
+<table>
+<thead>
+<tr>
+<th>0.71</th>
+<th>0.72</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A calculated value says <em>that</em> it was calculated and <em>from what</em>; <em>how</em> is the field's <code>## Prompt:</code> rule, in prose</td>
+<td><code>dg:calculation</code> states the calculation used in this document, as an expression any XPath 3.1 processor can evaluate</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Migration:</strong></p>
+<ol>
+<li>Readers need no change. A verifier can evaluate <code>dg:calculation</code> to recompute a value.</li>
+<li>Producers should write <code>dg:calculation</code> on calculated values, and give <code>xsi:type</code> and <code>dg:value</code> to the inputs it reads, chunks included.</li>
+<li>Schemas that list allowed attributes add <code>dg:calculation</code>.</li>
+<li>JSON-LD exports <code>dg:calculation</code> as a plain attribute (Appendix A.2).</li>
+</ol>
+<p>Adding the attribute changes an element's hash and the file's Merkle root, so anchored files (§10) are re-anchored or left without it.</p>
 <hr />
 <p><em>End of DGML Format Specification</em></p>
 </body>

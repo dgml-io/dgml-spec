@@ -1,6 +1,6 @@
 # DGML: the Domain Native Document Format for Agents
 
-**Version:** 0.71  
+**Version:** 0.72  
 **Specification prepared by:**
 
 | Name | Company |
@@ -112,6 +112,7 @@ Every other element is a `docset:` semantic tag. A wrong semantic tag is worse t
 | `dg:href`      | Relationship target: `#id` (same file), `fileid#id` (cross-file), or semicolon-separated list of targets. Semantic links only. See §8. |
 | `dg:inputs`    | The elements a `dg:value` used: `#id` or `fileid#id`, semicolon-separated. See §13. |
 | `dg:method`    | How a value the page doesn't print was produced: `calculated`, `inferred`, or `defaulted`. See §13. |
+| `dg:calculation` | For a `calculated` value: the calculation, as an XPath 3.1 expression over the `dg:inputs` values. See §13. |
 
 **Four-layer architecture.**
 
@@ -126,7 +127,7 @@ Every other element is a `docset:` semantic tag. A wrong semantic tag is worse t
 
 **Packaging (DGMLX).** `.dgmlx` is a ZIP (OPC convention) containing: source document, `dgml.xml`, `page_images/page_N.png`, `schema.rnc`, `META-INF/dgml-attestation.xml`, `[Content_Types].xml`, `_rels/.rels`.
 
-**LLM workflow (summary).** (1) Classify into existing docset or create a new one. (2) Read a document sample; identify key concepts. (3) Write `schema.rnc`. (4) Tag documents, applying `dg:origin`, `xsi:type`/`dg:value`, `dg:itemprop`/`dg:href`, and — for values the page doesn't print in full — `dg:inputs`/`dg:method`.
+**LLM workflow (summary).** (1) Classify into existing docset or create a new one. (2) Read a document sample; identify key concepts. (3) Write `schema.rnc`. (4) Tag documents, applying `dg:origin`, `xsi:type`/`dg:value`, `dg:itemprop`/`dg:href`, and — for values the page doesn't print in full — `dg:inputs`/`dg:method`, with `dg:calculation` on calculated values.
 
 ---
 
@@ -528,6 +529,7 @@ Cross-file references resolve using the target `file-id` as the URI base. A coll
 | `dg:href`      | Any element | Target(s) of a semantic link; `#id` or `fileid#id`       |
 | `dg:inputs`    | Elements with `dg:value` | The elements the value used; `#id` or `fileid#id` list (Section 13) |
 | `dg:method`    | Elements with `dg:value` and no `dg:origin` | `calculated`, `inferred`, or `defaulted` (Section 13) |
+| `dg:calculation` | Elements with `dg:method="calculated"` | The calculation, as an XPath 3.1 expression over the `dg:inputs` values (Section 13) |
 
 Examples:
 
@@ -788,7 +790,7 @@ Apply the schema to each document, producing a DGML XML file. At this stage:
 - Assign `dg:origin` to every element where the source location is known.
 - Assign `xsi:type` and `dg:value` to every element whose content can be normalized.
 - Use `dg:itemprop` / `dg:href` to express relationships between elements.
-- For a value the page doesn't print in full, record what it used in `dg:inputs` and, when the page doesn't print it at all, how it was produced in `dg:method` (§13).
+- For a value the page doesn't print in full, record what it used in `dg:inputs` and, when the page doesn't print it at all, how it was produced in `dg:method` (§13). For a calculated value, write the calculation in `dg:calculation`.
 - Use `dg:chunk` wherever a structural boundary is real but no schema tag applies.
 
 ## 12. Schema — `schema.rnc`
@@ -815,7 +817,7 @@ Element definitions carry `##` doc comments. Three annotations are defined:
 |---|---|
 | `## <description>` | Human-readable description of the element |
 | `## Example: …` | Representative value |
-| `## Prompt: …` | For values read off the page: guides the LLM where to find the value. For values the page doesn't print in full — printed in part, calculated, inferred, or defaulted — describes the derivation rule. See §13. |
+| `## Prompt: …` | For values read off the page: guides the LLM where to find the value. For values the page doesn't print in full — printed in part, calculated, inferred, or defaulted — describes the derivation rule. A calculated value may also carry its calculation for that document as `dg:calculation`. See §13. |
 
 ```rnc
 ## Agreed maximum liability exposure under the contract
@@ -1011,32 +1013,44 @@ In mode `full-extraction`, values inside `dg:extraction` carry `dg:origin` (poin
 
 - Always a **direct child** of the root `dg:chunk` — never nested inside the document tree.
 - Never carries its own `xmlns:docset` declaration — inherits from the root `dg:chunk`.
-- Content is 100% standard DGML: `docset:` elements, `xsi:type`/`dg:value`, `dg:origin`, `dg:inputs`/`dg:method`, `dg:itemprop`/`dg:href`.
+- Content is 100% standard DGML: `docset:` elements, `xsi:type`/`dg:value`, `dg:origin`, `dg:inputs`/`dg:method`/`dg:calculation`, `dg:itemprop`/`dg:href`.
 - Nesting inside `dg:extraction` follows the user's schema, not the document's physical structure.
 - Anonymous `dg:chunk` elements may appear next to the fields that use them, carrying printed text a value used that no schema field extracts (see Value Provenance below).
 
-### Value Provenance — `dg:origin`, `dg:inputs`, `dg:method`
+### Value Provenance — `dg:origin`, `dg:inputs`, `dg:method`, `dg:calculation`
 
-Every extracted value says where it came from, with up to three attributes, each answering one question:
+Every extracted value says where it came from, with up to four attributes, each answering one question:
 
 | Attribute | Question it answers |
 |---|---|
 | `dg:origin` (§7) | Where is the element's own text printed? Boxes only. |
 | `dg:inputs` | Which elements did the value use? |
 | `dg:method` | How was a value the page doesn't print produced? `calculated`, `inferred`, or `defaulted`. |
+| `dg:calculation` | For a calculated value: what exactly was calculated? An XPath 3.1 expression. |
 
 Rules:
 
 1. **`dg:origin`** holds the boxes of the element's own printed text, nothing else.
 2. **`dg:inputs`** lists the elements that fed `dg:value`, as `#id` or `fileid#id` joined with `"; "` (§8). It appears only on elements with a `dg:value`. Every target must exist; no self-references or cycles.
 3. **`dg:method`** (optional) says how a value the page doesn't print was produced. It is allowed only on elements with a `dg:value` and no `dg:origin`. `calculated` and `inferred` require `dg:inputs`; `defaulted` forbids it:
-    - `calculated` — a deterministic calculation over `dg:inputs`, which a verifier can redo.
+    - `calculated` — a deterministic calculation over `dg:inputs`, which a verifier can redo. `dg:calculation` (rule 8) can state the calculation.
     - `inferred` — a classification or judgment from `dg:inputs`; the inputs can be checked, the reasoning can't.
     - `defaulted` — a producer default, such as a value the field's `## Prompt:` names for when the document says nothing (a sum over no line items is 0 by default).
 4. **When `dg:method` is absent**, readers treat a value with `dg:inputs` as `inferred` — the safe reading — and a value without it as unsupported.
-5. **The derivation rule lives in the schema**, in the field's `## Prompt:` annotation (§12). For example: "Printed as month/day only. Take the year from CommencementDate, using the next year when the month is earlier than the commencement month."
+5. **The derivation rule lives in the schema**, in the field's `## Prompt:` annotation (§12). For example: "Printed as month/day only. Take the year from CommencementDate, using the next year when the month is earlier than the commencement month." The schema states the rule for the field; a calculated value can also state the calculation used in this document as `dg:calculation` (rule 8). When both are present, `dg:calculation` is the calculation the producer used.
 6. **`dg:itemprop`/`dg:href` are semantic links only** (§8). They never carry provenance, so an element can have both a link and `dg:inputs`.
-7. **A producer emits every element it uses as an input.** When an input is already an element in the file, as in full-tree output, the producer references it, adding an `xml:id` if it has none. When it isn't, as in extraction-only output, the producer emits it as an anonymous `dg:chunk` with an `xml:id`, its `dg:origin`, and its printed text, next to the field that uses it.
+7. **A producer emits every element it uses as an input.** When an input is already an element in the file, as in full-tree output, the producer references it, adding an `xml:id` if it has none. When it isn't, as in extraction-only output, the producer emits it as an anonymous `dg:chunk` with an `xml:id`, its `dg:origin`, and its printed text, next to the field that uses it. A chunk that `dg:calculation` reads also carries `xsi:type` and `dg:value` whenever its text is not already the canonical value (rule 8).
+8. **`dg:calculation`** holds the XPath 3.1 expression the producer evaluated to obtain the element's `dg:value` ([XPath 3.1](https://www.w3.org/TR/xpath-31/), [XPath and XQuery Functions and Operators 3.1](https://www.w3.org/TR/xpath-functions-31/), [XDM 3.1](https://www.w3.org/TR/xpath-datamodel-31/)). It requires `dg:method="calculated"` on the same element, and `dg:method` stays. It is recommended on every calculated value, not required: without it, a calculated value is described only by its `## Prompt:` rule, as in 0.71. The expression is the attribute's value after XML attribute-value normalization: `<` and `&` are written `&lt;` and `&amp;` (or the operators `lt`, `le` are used), and string literals use the quotation mark that does not delimit the attribute.
+    - **Meaning.** Evaluated with the context and inputs below, the expression returns the element's `dg:value`: one atomic item, of the type the element's `xsi:type` names. Rule 8 defines what the producer states; checking the statement is left to verifiers.
+    - **Static context.** Statically known namespaces: `xs`, `fn`, `math`, `map` and `array`, bound to their standard namespace URIs. Default function namespace: `fn`. In-scope variables: `$in` and the input variables defined below. Statically known function signatures: the functions of F&O 3.1, except those that read outside the expression: `fn:doc`, `fn:doc-available`, `fn:collection`, `fn:uri-collection`, `fn:unparsed-text`, `fn:unparsed-text-lines`, `fn:unparsed-text-available`, `fn:json-doc`, `fn:environment-variable`, `fn:available-environment-variables`, `fn:current-dateTime`, `fn:current-date`, `fn:current-time`, `fn:random-number-generator`, `fn:function-lookup`, `fn:load-xquery-module` and `fn:transform`.
+    - **Dynamic context.** The context item is absent, so an expression that needs one raises `err:XPDY0002`. Implicit timezone: `PT0S`. Default collation: the Unicode codepoint collation. With this context, the expression means the same on every conforming processor.
+    - **Inputs.** Each reference in `dg:inputs` contributes exactly one atomic item, the input's typed value: its `dg:value` if present, else its string value (XDM); cast to the XSD built-in atomic type its `xsi:type` names (§6), else typed `xs:untypedAtomic`. A failed cast is a dynamic error. `$in` is the sequence of these items in `dg:inputs` order, so `$in[n]` is the n-th reference.
+    - **Input variables.** A reference to an element in the same file is also bound to the variable named by that element's `xml:id`, in no namespace; an `xml:id` is an NCName, so it is a valid variable name. An input whose `xml:id` is `in` is reached through `$in` only. A reference to another file (`fileid#id`) is reached through `$in` only; no extension function names it. Inputs are atomic, so a path step applied to one raises `err:XPTY0019`.
+    - **Types.** `xsi:type` names a type as §6 writes it (`date`), read as the XSD built-in type of that name (`xs:date`); a name whose prefix is bound to the XML Schema namespace (`xs:date`) names the same type. A calculated element whose value is not a string carries `xsi:type`, and so does every numeric or date input: without it a value is `xs:untypedAtomic`, which becomes `xs:double` in arithmetic.
+    - **Rounding and precision.** Rounding the producer applied is part of the expression: `round($line-quantity * $line-unit-price, 2)` rounds a half toward positive infinity, `round-half-to-even(…, 2)` to the even neighbour. The precision of `xs:decimal` division and of `xs:double` results depends on the processor, so the expression rounds or casts such a result to the precision written in `dg:value`.
+    - **References match `dg:inputs`.** The expression references only `$in` and input variables; any other variable is a static error (`err:XPST0008`). When it does not reference `$in`, each input's variable appears in it. The inputs it uses are thus exactly those `dg:inputs` lists.
+    - **Conformance.** An expression with a static error (a syntax error, an unbound variable, a function outside the list above) makes the element non-conforming. These rules are checked without evaluating the expression.
+    - **Names with hyphens.** `-` is a name character: `$agreement-end-date - $agreement-start-date` subtracts, while `$agreement-end-date-$agreement-start-date` is a syntax error (`err:XPST0003`).
 
 A producer should not write a value it read off the page but could not locate: without `dg:origin` it would read as unsupported, or — with `dg:inputs` — as an inferred judgment. Boxed values never need `dg:method`: the boxes and `dg:inputs` already say how they were read.
 
@@ -1068,21 +1082,26 @@ A currency printed only as "$" is the same case: `dg:origin` boxes the symbol wh
     dg:inputs="#premises-address">$</docset:Currency>
 ```
 
-**Inputs that aren't schema fields (rule 7).** A schema that extracts only `EndDate` meets a contract that prints a start date and a term, but no end date. `EndDate` is calculated, and its inputs become anonymous chunks — so the schema stays clean, and the field reads the same across documents: boxed where a contract prints it, calculated from chunks where it doesn't.
+**Inputs that aren't schema fields (rule 7).** A schema that extracts only `AgreementEndDate` meets a contract that prints a start date and a term, but no end date. `AgreementEndDate` is calculated, and its inputs become anonymous chunks — so the schema stays clean, and the field reads the same across documents: boxed where a contract prints it, calculated from chunks where it doesn't.
 
 ```xml
-<dg:chunk xml:id="start" dg:origin="1 300 410 620 450">January 15, 2026</dg:chunk>
-<dg:chunk xml:id="term" dg:origin="1 300 520 980 560">a term of twenty-four (24) months</dg:chunk>
+<dg:chunk xml:id="agreement-start-date" xsi:type="date" dg:value="2026-01-15"
+    dg:origin="1 300 410 620 450">January 15, 2026</dg:chunk>
+<dg:chunk xml:id="agreement-term-months" xsi:type="integer" dg:value="24"
+    dg:origin="1 300 520 980 560">a term of twenty-four (24) months</dg:chunk>
 
-<docset:EndDate xsi:type="date" dg:value="2028-01-14"
-    dg:inputs="#start; #term" dg:method="calculated">2028-01-14</docset:EndDate>
+<docset:AgreementEndDate xsi:type="date" dg:value="2028-01-14"
+    dg:inputs="#agreement-start-date; #agreement-term-months" dg:method="calculated"
+    dg:calculation="$agreement-start-date + $agreement-term-months * xs:yearMonthDuration('P1M') - xs:dayTimeDuration('P1D')">2028-01-14</docset:AgreementEndDate>
 ```
+
+The chunks carry `xsi:type` and `dg:value` because `dg:calculation` reads their typed values, not their text (rule 8). With `$agreement-start-date` bound to `xs:date('2026-01-15')` and `$agreement-term-months` to `xs:integer(24)`, the expression returns `xs:date('2028-01-14')`, the element's `dg:value`.
 
 Chunks are needed only in extraction-only output; with the full document tree, the inputs already exist there.
 
 **Born-digital documents.** A value in a document generated from system state, with no page images, omits `dg:origin`; `dg:inputs` and `dg:method` work unchanged. The one difference from a paged document is the bottom-left case: with page images, a value with no boxes and no inputs is unsupported; without them, it is source data. A reader therefore needs to know, per file, whether page images exist — in a DGMLX package, the package says so. Verification relies on the attestation hash instead of cropping, plus recomputing `calculated` values.
 
-**Verifying an element.** A verifier crops the boxes and compares the crop with the element's text (§20), then follows `dg:inputs` and reapplies the schema's `## Prompt:` rule. It recomputes `calculated` values, checks only that the inputs of `inferred` values exist, and flags `defaulted` and unsupported values.
+**Verifying an element.** A verifier crops the boxes and compares the crop with the element's text (§20), then follows `dg:inputs`. It recomputes `calculated` values (from `dg:calculation` when present, from the schema's `## Prompt:` rule otherwise), checks only that the inputs of `inferred` values exist, and flags `defaulted` and unsupported values.
 
 ### Full Example — Mode 3 (Extraction Only)
 
@@ -1130,14 +1149,15 @@ Chunks are needed only in extraction-only output; with the full document tree, t
       <docset:InvoiceTotal
           xsi:type="decimal" dg:value="349.85"
           dg:inputs="#ln1-qty; #ln1-price; #ln2-qty; #ln2-price"
-          dg:method="calculated">$349.85</docset:InvoiceTotal>
+          dg:method="calculated"
+          dg:calculation="$ln1-qty * $ln1-price + $ln2-qty * $ln2-price">$349.85</docset:InvoiceTotal>
     </docset:Invoice>
   </dg:extraction>
 
 </dg:chunk>
 ```
 
-`InvoiceTotal` has no `dg:origin` — this invoice doesn't print a total — and carries `dg:method="calculated"` because its value is calculated: `(3 × $49.95) + (1 × $200.00) = $349.85`. `dg:inputs` lists all four elements it used, and the derivation rule is the field's `## Prompt:` in the schema (§12), so a verifier can redo the calculation.
+`InvoiceTotal` has no `dg:origin` — this invoice doesn't print a total — and carries `dg:method="calculated"` because its value is calculated: `(3 × $49.95) + (1 × $200.00) = $349.85`. `dg:inputs` lists all four elements it used, and the derivation rule is the field's `## Prompt:` in the schema (§12). `dg:calculation` is that rule applied to this invoice: evaluated on the four inputs, it returns 349.85.
 
 **Equivalent JSON-LD:**
 
@@ -1181,6 +1201,7 @@ Chunks are needed only in extraction-only output; with the full document tree, t
       "@type": "xsd:decimal",
       "@value": "349.85",
       "dg:method": "calculated",
+      "dg:calculation": "$ln1-qty * $ln1-price + $ln2-qty * $ln2-price",
       "dg:inputs": [
         { "@id": "#ln1-qty" }, { "@id": "#ln1-price" },
         { "@id": "#ln2-qty" }, { "@id": "#ln2-price" }
@@ -1424,7 +1445,7 @@ The `xast:` terms are always present, defined inline — no external fetch requi
 - `"nodeType": "xast:element"` — always present, fixed string; distinguishes element nodes from text nodes for JSON-LD processors.
 - `"@type": "<curie>"` — the element tag as a CURIE (e.g. `"docset:LiabilityCap"`, `"dg:chunk"`)
 - `"@id": "..."` — only present if the element has an `id` or `xml:id` attribute. Plain local ids (no colon, slash, or leading `#`) are prefixed with `#`; URNs and full URIs are left unchanged.
-- `"attributes": { ... }` — all XML attributes except `id`/`xml:id`, `dg:itemprop`, `dg:href`, and `dg:inputs`, keyed by their CURIE name, values as strings. `dg:origin`, `dg:method`, `dg:structure`, and `dg:style` are included here as regular attributes. Omit key entirely if no attributes remain.
+- `"attributes": { ... }` — all XML attributes except `id`/`xml:id`, `dg:itemprop`, `dg:href`, and `dg:inputs`, keyed by their CURIE name, values as strings. `dg:origin`, `dg:method`, `dg:calculation`, `dg:structure`, and `dg:style` are included here as regular attributes. Omit key entirely if no attributes remain.
 - `"children": [ ... ]` — ordered array of child nodes (element nodes and text nodes), always present, always in document order, may be empty.
 - Named link property — if the element itself carries `dg:itemprop` and `dg:href`, those become a named property on this node: `{ "<dg:itemprop_value>": {"@id": "<dg:href_value>"} }`. `dg:itemprop` and `dg:href` are never included in `"attributes"`. The element still appears in `children` normally — nothing is consumed or hidden.
 - Inputs property — if the element carries `dg:inputs`, it becomes `"dg:inputs": [ {"@id": "<ref>"}, ... ]`, one object per reference in order (§13). `dg:inputs` is never included in `"attributes"`.
@@ -1785,6 +1806,25 @@ page_images/page_2.png
 4. JSON-LD exports `dg:inputs` as an array of `{"@id"}` objects; `dg:method` stays a plain attribute (Appendix A.2).
 
 Rewriting an element changes its hash and the file's Merkle root, so anchored files (§10) must be re-anchored, or left in the 0.7 form.
+
+---
+
+## Appendix D — Changes in 0.72
+
+0.72 adds one optional attribute, `dg:calculation`: an XPath 3.1 expression that computes a calculated value's `dg:value` from its `dg:inputs` (§9, §13 rule 8). It is **backward compatible**: every 0.71 file is a 0.72 file, and a reader that ignores `dg:calculation` reads every element as before.
+
+| 0.71 | 0.72 |
+|---|---|
+| A calculated value says *that* it was calculated and *from what*; *how* is the field's `## Prompt:` rule, in prose | `dg:calculation` states the calculation used in this document, as an expression any XPath 3.1 processor can evaluate |
+
+**Migration:**
+
+1. Readers need no change. A verifier can evaluate `dg:calculation` to recompute a value.
+2. Producers should write `dg:calculation` on calculated values, and give `xsi:type` and `dg:value` to the inputs it reads, chunks included.
+3. Schemas that list allowed attributes add `dg:calculation`.
+4. JSON-LD exports `dg:calculation` as a plain attribute (Appendix A.2).
+
+Adding the attribute changes an element's hash and the file's Merkle root, so anchored files (§10) are re-anchored or left without it.
 
 ---
 
